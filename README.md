@@ -11,12 +11,18 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
+│   ├── src/views/CoverConsoleView.vue   空档补台一屏核验台
+│   ├── src/components/CoverWorkflowPanel.vue  演出节目/流程彩排页内嵌补台面板
 │   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/data/cover.ts                空档补台契约类型
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/cover.py     空档补台核验专项接口
+│   ├── app/cover_domain.py      补位时长、授权和选组规则
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/cover_workflow.py  补位轮次、回执、提示和下一档报名
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -68,6 +74,35 @@ npm run dev
 | 排期统筹 | `rehearsal_schedule` | 时间节点 | 任务名称、开始时间、截止时间 |
 | 合同管理 | `contract` | 服务合同 | 签约方、服务内容、合同金额 |
 | 善后收尾 | `post_wedding` | 收尾记录 | 归还事项、结算金额、完成日期 |
+
+## 空档补台核验
+
+`演出节目` 与 `流程彩排` 两个页面内嵌同一套补台面板，侧边栏也提供 `/cover-workflow` 一屏核验台。专项接口前缀为 `/api/cover-workflow`：
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /state` | 读取四分钟空档、两组候选、轮次、回执、开场提示、下一档报名和历史 |
+| `POST /slots/{slot_id}/auto-cover` | 舞监/现场彩排负责人发起一次自动补位；支持 `idempotency_key` 与 `selection_policy` |
+| `POST /rounds/{round_id}/retry` | 超时后在舞监页面重试，取回冻结的原轮次、回执和人选快照 |
+| `POST /receipts/{receipt_id}/issue-cue` | 流程彩排消费补位回执，派发同一空档唯一有效开场提示 |
+| `POST /candidates/{candidate_id}/applications` | 本轮未上台组报名下一处空档 |
+| `PATCH /candidates/{candidate_id}` | 编辑后续节目单；不回写已冻结轮次 |
+| `POST /reset` | 恢复题目示例状态 |
+
+核验规则：
+
+- 补位总时间 = 获准表演时长 + 换台/布置撤换时长；占用结束时间不得晚于下一个已确认仪式开场。
+- 只有角色为 `stage_manager` 或 `live_rehearsal_lead` 的现场彩排负责人可以发起自动补位；节目单报到只证明人员到齐，不产生占台资格。
+- 轮次创建时冻结候选版本和时间；超时重试、两个页面重复操作均返回同一轮、同一回执和同一条有效开场提示。
+- 已开始的表演/试排及缺席暂缓记录只追加历史，取消未开始后续节目不删除历史。
+- 默认策略 `program_fidelity` 优先恢复与节目单原节目同源的获准短版；也可传 `selection_policy: "max_buffer"` 选择剩余换台缓冲最大的合格组。
+
+题目数据的默认执行结果：
+
+- 四分钟空档 `19:00–19:04`，下一确认仪式 `19:04 新人交换戒指`。
+- 原团三分钟短版 + 换台半分钟 = `3.5` 分钟，`19:03:30` 清台，剩余缓冲 `0.5` 分钟；默认策略安排原团上台。
+- 候补两分钟短段 + 布置撤换一分钟 = `3` 分钟，剩余缓冲 `1` 分钟；本轮未入选后可报名 `20:30–20:36` 的下一处空档，预计 `20:33` 结束，不挤占 `20:36` 的婚礼誓言。
+- 自动化回归：`cd backend && .venv/bin/python -m unittest discover -s tests -v`。
 
 ## 约定
 

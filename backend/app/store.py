@@ -9,6 +9,10 @@ import sqlite3
 
 from app.seed import SEED_ROWS
 
+# 专项工作流使用 modules 表保存聚合文档，但不是 README 中的 18 个通用业务模块，
+# 概览看板不应把它当作一条业务记录或额外模块统计。
+INTERNAL_MODULES = {"cover_workflow"}
+
 
 class Store:
     def __init__(self):
@@ -39,8 +43,9 @@ class Store:
             try:
                 yield
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules (name, records) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET records = excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
             finally:
                 self.active.reset(token)
@@ -72,6 +77,8 @@ class Store:
             for key, encoded in db.execute(
                 "SELECT name, records FROM modules ORDER BY name"
             ):
+                if key in INTERNAL_MODULES:
+                    continue
                 rows = json.loads(encoded)
                 modules.append(
                     dict(

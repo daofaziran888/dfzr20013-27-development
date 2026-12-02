@@ -15,6 +15,11 @@
       </div>
     </header>
 
+    <CoverWorkflowPanel
+      v-if="meta.key === 'entertainment' || meta.key === 'runway'"
+      :page="coverPage"
+    />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -103,10 +108,14 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
+import CoverWorkflowPanel from '@/components/CoverWorkflowPanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+const coverPage = computed<'entertainment' | 'runway'>(() =>
+  props.moduleKey === 'entertainment' ? 'entertainment' : 'runway',
+)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
